@@ -5,7 +5,15 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+try:
+    from PIL import Image, ImageDraw, ImageFilter
+
+    HAS_PIL = True
+except ImportError:  # pragma: no cover - optional when Pillow wheel is unavailable
+    Image = None  # type: ignore[assignment]
+    ImageDraw = None  # type: ignore[assignment]
+    ImageFilter = None  # type: ignore[assignment]
+    HAS_PIL = False
 
 
 def ensure_seed_photos(media_dir: Path) -> list[str]:
@@ -13,7 +21,7 @@ def ensure_seed_photos(media_dir: Path) -> list[str]:
     media_dir.mkdir(parents=True, exist_ok=True)
     exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
     existing = [p.name for p in media_dir.iterdir() if p.is_file() and p.suffix.lower() in exts]
-    if existing:
+    if existing or not HAS_PIL:
         return sorted(existing)
 
     _make_cairo_dusk(media_dir / "01_cairo_dusk.png")
