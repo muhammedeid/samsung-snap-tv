@@ -1,15 +1,20 @@
 @echo off
-setlocal
+setlocal EnableExtensions
 set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
 cd /d "%~dp0"
 set "PYTHONPATH=%~dp0src"
-if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" -m snaptv mcp %*
-) else (
-    py -3 -c "import sys" >nul 2>&1 && (
-        py -3 -m snaptv mcp %*
-    ) || (
-        python -m snaptv mcp %*
-    )
-)
+
+if exist ".venv\Scripts\python.exe" goto :use_venv
+py -3 -c "import sys" >nul 2>&1
+if not errorlevel 1 goto :use_py
+python -m snaptv mcp %*
+exit /b %ERRORLEVEL%
+
+:use_venv
+".venv\Scripts\python.exe" -m snaptv mcp %*
+exit /b %ERRORLEVEL%
+
+:use_py
+py -3 -m snaptv mcp %*
+exit /b %ERRORLEVEL%
