@@ -6,8 +6,8 @@ cd /d "%~dp0"
 set "PYTHONPATH=%~dp0src"
 
 if exist ".venv\Scripts\python.exe" goto :use_venv
-py -3 -c "import sys" >nul 2>&1
-if not errorlevel 1 goto :use_py
+py -3 -c "print('OK')" 2>nul | findstr /x "OK" >nul
+if "%ERRORLEVEL%"=="0" goto :use_py
 python -m snaptv mcp %*
 exit /b %ERRORLEVEL%
 

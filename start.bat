@@ -29,20 +29,20 @@ goto :check_deps
 :create_venv
 echo [SnapTV] Creating virtual environment...
 %PY_CMD% -m venv .venv
-if errorlevel 1 goto :venv_fail
+if not exist ".venv\Scripts\python.exe" goto :venv_fail
 goto :check_deps
 
 :check_deps
-".venv\Scripts\python.exe" -c "import fastapi, uvicorn, pydantic, wsproto, multipart" >nul 2>&1
-if errorlevel 1 goto :install_deps
-goto :run_server
+".venv\Scripts\python.exe" -c "import fastapi, uvicorn, pydantic, wsproto, multipart; print('SNAPTV_DEPS_OK')" 2>nul | findstr /x "SNAPTV_DEPS_OK" >nul
+if "%ERRORLEVEL%"=="0" goto :run_server
+goto :install_deps
 
 :install_deps
 echo [SnapTV] Installing core packages...
 ".venv\Scripts\python.exe" -m pip install --upgrade pip
 ".venv\Scripts\python.exe" -m pip install --prefer-binary -r requirements-core.txt
-".venv\Scripts\python.exe" -c "import fastapi, uvicorn, pydantic, wsproto, multipart" >nul 2>&1
-if errorlevel 1 goto :deps_fail
+".venv\Scripts\python.exe" -c "import fastapi, uvicorn, pydantic, wsproto, multipart; print('SNAPTV_DEPS_OK')" 2>nul | findstr /x "SNAPTV_DEPS_OK" >nul
+if not "%ERRORLEVEL%"=="0" goto :deps_fail
 
 echo.
 echo [SnapTV] Installing optional binary packages...
@@ -75,14 +75,13 @@ pause
 exit /b %EXIT_CODE%
 
 :try_py
-%~1 -c "import sys; raise SystemExit(0 if sys.version_info[0]==3 and sys.version_info[1]>=10 else 1)" >nul 2>&1
-if errorlevel 1 exit /b 0
-set "PY_CMD=%~1"
+%~1 -c "import sys; print('SNAPTV_PY_OK' if sys.version_info[0]==3 and sys.version_info[1]>=10 else 'NO')" 2>nul | findstr /x "SNAPTV_PY_OK" >nul
+if "%ERRORLEVEL%"=="0" set "PY_CMD=%~1"
 exit /b 0
 
 :try_opt
 ".venv\Scripts\python.exe" -m pip install --only-binary=:all: %~1 >nul 2>&1
-if errorlevel 1 echo [INFO] Optional package %~1 skipped - built-in fallback active.
+if not "%ERRORLEVEL%"=="0" echo [INFO] Optional package %~1 skipped - built-in fallback active.
 exit /b 0
 
 :no_python
