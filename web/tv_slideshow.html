@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ألبوم العائلة — SnapTV Slideshow</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; }
+    .stage { position: fixed; inset: 0; background: #000; }
+    .slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s ease; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .slide.active { opacity: 1; }
+    .slide img, .slide video { width: 100%; height: 100%; object-fit: cover; animation: kenburns 16s ease-in-out infinite alternate; }
+    @keyframes kenburns {
+      0% { transform: scale(1.0) translate(0%, 0%); }
+      100% { transform: scale(1.09) translate(-1.5%, -1%); }
+    }
+    .hud { position: fixed; bottom: 28px; inset-inline-end: 36px; z-index: 5; text-align: end; text-shadow: 0 2px 16px rgba(0,0,0,0.85); }
+    .hud .clk { font-family: var(--font-mono); font-size: 38px; font-weight: 600; color: rgba(243,240,232,0.9); }
+    .hud .cap { font-size: 14px; color: rgba(243,240,232,0.68); }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage"></div>
+  <div class="hud">
+    <div class="clk" id="clk">--:--</div>
+    <div class="cap" id="cap">SnapTV Family Slideshow</div>
+  </div>
+  <script>
+    let items = [];
+    let idx = 0;
+    const stage = document.getElementById("stage");
+    const cap = document.getElementById("cap");
+
+    function show(i) {
+      if (!items.length) return;
+      idx = (i + items.length) % items.length;
+      const slides = stage.querySelectorAll(".slide");
+      slides.forEach((s, k) => s.classList.toggle("active", k === idx));
+      cap.textContent = items[idx].name.replace(/^\d+_/, "").replace(/\.[^.]+$/, "").replace(/_/g, " ");
+    }
+
+    async function load() {
+      const r = await fetch("/api/media/photos");
+      const data = await r.json();
+      items = data.items || [];
+      stage.innerHTML = items.map(item => `
+        <div class="slide">
+          ${item.kind === "video"
+            ? `<video src="${item.url}" autoplay muted loop playsinline></video>`
+            : `<img src="${item.url}" alt="${item.name}" />`}
+        </div>`).join("");
+      show(0);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") show(idx + 1);
+      if (e.key === "ArrowLeft") show(idx - 1);
+    });
+    setInterval(() => {
+      document.getElementById("clk").textContent = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    }, 1000);
+    load();
+    setInterval(() => show(idx + 1), 9000);
+  </script>
+</body>
+</html>

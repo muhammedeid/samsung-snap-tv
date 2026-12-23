@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مواقيت الصلاة والإفطار — القاهرة</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    html, body { height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 20%, #241f18 0%, #0d0e10 68%); }
+    .tv-screen { height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 48px 64px; position: relative; z-index: 1; }
+    .tv-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .tv-city { font-size: 28px; font-weight: 700; color: var(--amber); }
+    .tv-clock { font-family: var(--font-mono); font-size: 32px; color: var(--ink-muted); }
+    .tv-center { text-align: center; }
+    .tv-label { font-size: 34px; font-weight: 700; color: var(--ink-muted); margin-bottom: 10px; }
+    .tv-countdown { font-family: var(--font-mono); font-size: clamp(64px, 11vw, 152px); font-weight: 600; color: var(--ink); line-height: 1; letter-spacing: 0.03em; }
+    .tv-prayers { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+    .tv-p { background: rgba(255, 255, 255, 0.04); border: 1px solid var(--hairline); border-radius: 16px; padding: 20px 12px; text-align: center; }
+    .tv-p.active { border-color: var(--amber); background: var(--amber-dim); }
+    .tv-p .n { font-size: 22px; color: var(--ink-muted); display: block; }
+    .tv-p .tm { font-family: var(--font-mono); font-size: 28px; font-weight: 600; color: var(--ink); display: block; margin-top: 6px; }
+    .tv-controls { display: flex; justify-content: center; gap: 12px; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <div class="tv-screen">
+    <div class="tv-head">
+      <div>
+        <span class="tv-city">القاهرة · مصر</span>
+        <div id="tv-date" style="font-size:18px;color:var(--ink-muted);margin-top:4px"></div>
+      </div>
+      <div class="tv-clock" id="tv-clock">--:--:--</div>
+    </div>
+
+    <div class="tv-center">
+      <div class="tv-label" id="cd-label">الوقت المتبقي لصلاة المغرب (الإفطار)</div>
+      <div class="tv-countdown" id="cd-time">00:00:00</div>
+      <div class="tv-controls">
+        <button class="btn btn-sm" id="mode-btn" type="button">تبديل: الإفطار / الصلاة القادمة</button>
+        <button class="btn btn-sm btn-ghost" id="cannon-btn" type="button">اختبار مدفع الإفطار 🔊</button>
+      </div>
+    </div>
+
+    <div class="tv-prayers" id="tv-prayers"></div>
+  </div>
+
+  <script>
+    let schedule = null;
+    let mode = "iftar"; // iftar | next
+    let firedZero = false;
+
+    function fmt(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+    }
+
+    function playCannonAndChime() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // Low cannon thump (filtered noise burst + sub drop)
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(115, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(28, ctx.currentTime + 0.9);
+      gain.gain.setValueAtTime(0.8, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.4);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 1.45);
+
+      const bufLen = ctx.sampleRate * 1.2;
+      const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.25));
+      const noise = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass"; filter.frequency.value = 320;
+      const nGain = ctx.createGain(); nGain.gain.value = 0.7;
+      noise.buffer = buf; noise.connect(filter); filter.connect(nGain); nGain.connect(ctx.destination);
+      noise.start();
+
+      // Gentle brass chime after boom
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
+        const c = ctx.createOscillator(), g = ctx.createGain();
+        c.type = "triangle"; c.frequency.value = freq;
+        const t0 = ctx.currentTime + 1.0 + i * 0.22;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.2);
+        c.connect(g); g.connect(ctx.destination); c.start(t0); c.stop(t0 + 1.25);
+      });
+    }
+
+    async function load() {
+      const r = await fetch("/api/automations/prayer");
+      schedule = await r.json();
+      firedZero = false;
+      const names = { Fajr: "الفجر", Sunrise: "الشروق", Dhuhr: "الظهر", Asr: "العصر", Maghrib: "المغرب", Isha: "العشاء" };
+      const highlight = mode === "iftar" ? "Maghrib" : schedule.next_prayer.name;
+      document.getElementById("tv-prayers").innerHTML = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"]
+        .map(k => `<div class="tv-p ${k === highlight ? "active" : ""}"><span class="n">${names[k]}</span><span class="tm">${schedule.timings[k]}</span></div>`).join("");
+    }
+
+    function tick() {
+      const now = new Date();
+      document.getElementById("tv-clock").textContent = now.toLocaleTimeString("en-GB");
+      document.getElementById("tv-date").textContent = now.toLocaleDateString("ar-EG", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+      if (!schedule) return;
+      const target = mode === "iftar" ? schedule.iftar : schedule.next_prayer;
+      if (target && target.seconds_until >= 0) {
+        document.getElementById("cd-label").textContent =
+          mode === "iftar"
+            ? "الوقت المتبقي لأذان المغرب (الإفطار)"
+            : `الوقت المتبقي لصلاة ${schedule.next_prayer.name_ar}`;
+        document.getElementById("cd-time").textContent = fmt(target.seconds_until);
+        if (target.seconds_until === 0 && !firedZero && mode === "iftar") {
+          firedZero = true;
+          playCannonAndChime();
+          setTimeout(load, 4000);
+        } else {
+          target.seconds_until = Math.max(0, target.seconds_until - 1);
+        }
+      }
+    }
+
+    document.getElementById("mode-btn").onclick = () => { mode = mode === "iftar" ? "next" : "iftar"; load(); };
+    document.getElementById("cannon-btn").onclick = playCannonAndChime;
+    load();
+    setInterval(tick, 1000);
+    setInterval(load, 60000);
+  </script>
+</body>
+</html>

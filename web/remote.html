@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SnapTV Remote — ريموت الموبايل</title>
+  <meta name="description" content="Touch-first mobile remote control for your Samsung Smart TV." />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { padding-bottom: 24px; }
+    .m-shell { max-width: 420px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1; }
+    .m-top { display: flex; align-items: center; justify-content: space-between; }
+    .m-card { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 20px; padding: 16px; }
+    .m-dpad { direction: ltr; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 260px; margin: 8px auto; }
+    .m-dpad button { height: 64px; border-radius: 16px; border: 1px solid var(--hairline-strong); background: var(--surface-2); font-size: 18px; font-weight: 700; cursor: pointer; }
+    .m-dpad .ok { background: var(--amber); color: #121213; border-color: var(--amber); }
+    .m-rocker { direction: ltr; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .m-rocker button { height: 54px; border-radius: 14px; font-size: 15px; font-weight: 700; }
+    .m-media { direction: ltr; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .m-media button { height: 52px; border-radius: 14px; font-size: 18px; }
+    .m-apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .m-apps button { height: 48px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+    .m-feedback { font-size: 12px; color: var(--amber); text-align: center; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <main class="m-shell">
+    <div class="m-top">
+      <div>
+        <h1 style="margin:0;font-size:18px;font-weight:800">SnapTV Remote</h1>
+        <span id="m-tv-name" style="font-size:12px;color:var(--ink-muted)">Samsung TV</span>
+      </div>
+      <div class="row">
+        <button class="btn btn-sm" id="m-mute" type="button">🔇</button>
+        <button class="btn btn-sm btn-danger" id="m-power" type="button">⏻</button>
+      </div>
+    </div>
+
+    <div class="m-card">
+      <div class="m-dpad">
+        <button data-k="KEY_RETURN" type="button">↩</button>
+        <button data-k="KEY_UP" type="button">▲</button>
+        <button data-k="KEY_HOME" type="button">⌂</button>
+        <button data-k="KEY_LEFT" type="button">◀</button>
+        <button class="ok" data-k="KEY_ENTER" type="button">OK</button>
+        <button data-k="KEY_RIGHT" type="button">▶</button>
+        <button data-k="KEY_SOURCE" type="button" style="font-size:12px">SRC</button>
+        <button data-k="KEY_DOWN" type="button">▼</button>
+        <button data-k="KEY_INFO" type="button" style="font-size:12px">INFO</button>
+      </div>
+    </div>
+
+    <div class="m-card" style="display:flex;flex-direction:column;gap:10px">
+      <div class="m-media">
+        <button class="btn" data-media="rewind" type="button">⏪</button>
+        <button class="btn btn-primary" data-media="play_pause" type="button">⏯</button>
+        <button class="btn" data-media="stop" type="button">⏹</button>
+        <button class="btn" data-media="ff" type="button">⏩</button>
+      </div>
+      <div class="m-rocker">
+        <button class="btn" data-vol="down" type="button">VOL −</button>
+        <button class="btn" data-vol="up" type="button">VOL +</button>
+      </div>
+    </div>
+
+    <div class="m-card" style="display:flex;flex-direction:column;gap:8px">
+      <div class="row-nowrap">
+        <input class="input" id="m-text" type="text" placeholder="اكتب على الشاشة..." style="height:46px" />
+        <button class="btn btn-primary" id="m-send-text" type="button" style="height:46px">إرسال</button>
+      </div>
+      <div class="row-nowrap">
+        <input class="input" id="m-url" type="url" placeholder="رابط YouTube أو موقع..." style="height:46px" />
+        <button class="btn" id="m-send-url" type="button" style="height:46px">عرض</button>
+      </div>
+    </div>
+
+    <div class="m-card">
+      <div class="m-apps" id="m-apps"></div>
+    </div>
+
+    <div class="m-feedback" id="m-feedback"></div>
+  </main>
+
+  <script>
+    const buzz = () => { if (navigator.vibrate) navigator.vibrate(15); };
+    const fb = document.getElementById("m-feedback");
+    const post = async (url, body) => {
+      buzz();
+      try {
+        const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        fb.textContent = r.ok ? "✓" : (d.detail || "Error");
+        setTimeout(() => fb.textContent = "", 1200);
+      } catch (e) { fb.textContent = e.message; }
+    };
+    document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => post("/api/tv/key", { key: b.dataset.k }));
+    document.querySelectorAll("[data-media]").forEach(b => b.onclick = () => post("/api/tv/media", { action: b.dataset.media }));
+    document.querySelectorAll("[data-vol]").forEach(b => b.onclick = () => post("/api/tv/volume", { action: b.dataset.vol, steps: 1 }));
+    document.getElementById("m-power").onclick = () => post("/api/tv/power", { action: "toggle" });
+    document.getElementById("m-mute").onclick = () => post("/api/tv/volume", { action: "mute" });
+    document.getElementById("m-send-text").onclick = () => {
+      const inp = document.getElementById("m-text");
+      if (!inp.value.trim()) return;
+      post("/api/tv/text", { text: inp.value, press_enter: true });
+      inp.value = "";
+    };
+    document.getElementById("m-send-url").onclick = () => {
+      const inp = document.getElementById("m-url");
+      if (!inp.value.trim()) return;
+      post("/api/tv/open-url", { url: inp.value });
+      inp.value = "";
+    };
+    fetch("/api/status").then(r => r.json()).then(s => {
+      document.getElementById("m-tv-name").textContent = (s.tv && s.tv.name) || "Samsung TV";
+    }).catch(() => {});
+    fetch("/api/tv/apps").then(r => r.json()).then(r => {
+      const wrap = document.getElementById("m-apps");
+      wrap.innerHTML = (r.apps || []).map(a => `<button class="btn" data-app="${a.slug}" type="button">${a.name_ar}</button>`).join("");
+      wrap.querySelectorAll("[data-app]").forEach(b => b.onclick = () => post("/api/tv/app", { app: b.dataset.app }));
+    });
+  </script>
+</body>
+</html>

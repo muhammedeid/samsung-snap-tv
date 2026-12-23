@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "snaptv"
+version = "1.0.0"
+description = "SnapTV Studio — Local Samsung Smart TV (Tizen) control suite with acoustic snap detection, smart automations, mobile QR remote, and Claude MCP server."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pydantic>=2.6",
+    "aiofiles>=23.2",
+    "python-multipart>=0.0.9",
+    "pillow>=10.0",
+    "wsproto>=1.2",
+]
+
+[project.optional-dependencies]
+windows = [
+    "websockets>=12.0",
+    "numpy>=1.26",
+    "sounddevice>=0.4.6",
+    "qrcode>=7.4",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+snaptv = "snaptv.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]

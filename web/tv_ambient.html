@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapTV Ambient Frame</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0e0f11; }
+    .amb-bg { position: fixed; inset: 0; background-size: cover; background-position: center; opacity: 0.42; filter: saturate(0.85) brightness(0.7); transition: background-image 1.6s ease; }
+    .amb-vignette { position: fixed; inset: 0; background: radial-gradient(circle at center, rgba(14,15,17,0.2) 0%, rgba(10,11,13,0.92) 90%); }
+    .amb-content { position: relative; z-index: 2; height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 56px 72px; }
+    .amb-time { font-family: var(--font-mono); font-size: clamp(72px, 13vw, 180px); font-weight: 500; line-height: 1; color: var(--ink); letter-spacing: -0.02em; }
+    .amb-date { font-size: 28px; color: rgba(243,240,232,0.78); margin-top: 10px; }
+    .amb-foot { display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid rgba(243,240,232,0.12); padding-top: 20px; }
+    .amb-prayer-next { font-size: 24px; color: var(--amber); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="amb-bg" id="amb-bg"></div>
+  <div class="amb-vignette"></div>
+  <div class="amb-content">
+    <div style="display:flex;justify-content:space-between;color:rgba(243,240,232,0.58);font-size:18px">
+      <span>SnapTV · Frame Mode</span>
+      <span>القاهرة · مصر</span>
+    </div>
+    <div>
+      <div class="amb-time" id="amb-time">--:--</div>
+      <div class="amb-date" id="amb-date"></div>
+    </div>
+    <div class="amb-foot">
+      <div class="amb-prayer-next" id="amb-prayer">—</div>
+      <div class="mono" style="font-size:18px;color:var(--ink-muted)" id="amb-sub"></div>
+    </div>
+  </div>
+  <script>
+    let photos = [], pIdx = 0;
+    function tick() {
+      const now = new Date();
+      document.getElementById("amb-time").textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      document.getElementById("amb-date").textContent = now.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    }
+    async function loadPrayer() {
+      const r = await fetch("/api/automations/prayer");
+      const p = await r.json();
+      if (p.next_prayer) {
+        document.getElementById("amb-prayer").textContent = `الصلاة القادمة: ${p.next_prayer.name_ar} · ${p.next_prayer.time}`;
+        const h = Math.floor(p.next_prayer.seconds_until / 3600);
+        const m = Math.floor((p.next_prayer.seconds_until % 3600) / 60);
+        document.getElementById("amb-sub").textContent = `${p.next_prayer.name} in ${h}h ${m}m · Maghrib ${p.timings.Maghrib}`;
+      }
+    }
+    async function loadPhotos() {
+      const r = await fetch("/api/media/photos");
+      const d = await r.json();
+      photos = (d.items || []).filter(i => i.kind === "image");
+      if (photos.length) rotateBg();
+    }
+    function rotateBg() {
+      if (!photos.length) return;
+      document.getElementById("amb-bg").style.backgroundImage = `url('${photos[pIdx % photos.length].url}')`;
+      pIdx++;
+    }
+    tick(); loadPrayer(); loadPhotos();
+    setInterval(tick, 1000);
+    setInterval(loadPrayer, 60000);
+    setInterval(rotateBg, 20000);
+  </script>
+</body>
+</html>
